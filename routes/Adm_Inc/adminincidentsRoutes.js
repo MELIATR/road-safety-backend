@@ -21,33 +21,13 @@ const sendNotification = async(userId, message) => {
 
 
 // 📌 ➤ Récupérer **tous** les incidents
-router.get('/', async (req, res) => {
+router.get('/', async(req, res) => {
     try {
         const incidents = await Incident.find().sort({ createdAt: -1 }).populate('userId', 'email');
 
         // 🐞 DEBUG print
         console.log("✅ Incidents récupérés :", incidents);
 
-        res.json({
-            success: true,
-            statusCode: 200,
-            message: "Incidents récupérés avec succès.",
-            incidents
-        });
-
-    } catch (error) {
-        console.error("❌ Erreur lors de la récupération des incidents :", error);
-        res.json({
-            success: false,
-            statusCode: 400,
-            message: "Une erreur est survenue lors de la récupération des incidents.",
-            error: error.message
-        });
-    }
-});
-router.get('/', async(req, res) => {
-    try {
-        const incidents = await Incident.find().sort({ createdAt: -1 }).populate('userId', 'email');
         res.json({
             success: true,
             statusCode: 200,
@@ -80,7 +60,7 @@ router.get('/:id', async(req, res) => {
     }
 });
 
-router.patch('/verify/:id', async (req, res) => {
+router.patch('/verify/:id', async(req, res) => {
     try {
         const { id } = req.params;
 
@@ -142,7 +122,7 @@ router.get('/subIncidentType/:subIncidentType', async(req, res) => {
     }
 });
 
-router.patch('/status/:id', async (req, res) => {
+router.patch('/status/:id', async(req, res) => {
     try {
         const { id } = req.params;
 

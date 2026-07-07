@@ -29,18 +29,18 @@ const transporter = nodemailer.createTransport({
 const generateVerificationCode = () => crypto.randomInt(100000, 999999).toString();
 
 // 🔹 Inscription d'un nouvel utilisateur avec confirmation de mot de passe et choix du sexe
-router.post('/register', async (req, res) => {
+router.post('/register', async(req, res) => {
     try {
         console.log("📩 Inscription - Données reçues :", req.body);
 
         let { firstname, lastname, email, phone, password, confirmPassword, sex } = req.body;
 
         // Nettoyage des entrées
-        firstname = firstname?.trim() || "Utilisateur";
-        lastname = lastname?.trim() || "Inconnu";
-        email = email?.trim();
-        phone = phone?.trim();
-        sex = sex?.trim().toLowerCase() || "ذكر"; // Valeur par défaut : masculin
+        firstname = (firstname && firstname.trim()) || "Utilisateur";
+        lastname = (lastname && lastname.trim()) || "Inconnu";
+        email = email ? email.trim() : "";
+        phone = phone ? phone.trim() : "";
+        sex = (sex && sex.trim().toLowerCase()) || "ذكر"; // Valeur par défaut : masculin
 
         // Vérification des champs requis
         if (!email || !phone || !password || !confirmPassword) {
@@ -62,8 +62,8 @@ router.post('/register', async (req, res) => {
 
         // Vérification du sexe (si renseigné)
         const allowedSexValues = ["أنثى", "ذكر"];
-        if (!allowedSexValues.includes(sex)) {
-            return res.status(400).json({ message: "Le sexe doit être 'feminin' ou 'masculin'." });
+        if (sex && !allowedSexValues.includes(sex)) {
+            return res.status(400).json({ message: "Le sexe doit être 'masculin' ou 'féminin'." });
         }
 
         // Vérifier si l'email est déjà utilisé
@@ -102,8 +102,14 @@ router.post('/register', async (req, res) => {
             from: `"Mon App" <${process.env.EMAIL_USER}>`,
             to: email,
             subject: "Vérification de votre compte",
-            html: `<p>Votre code de vérification est : <strong>${verificationCode}</strong></p>`,
+            html: `
+        <p>Bienvenue dans notre application !</p>
+        <p>Pour finaliser votre inscription, veuillez entrer le code de vérification ci-dessous :</p>
+        <h2>${verificationCode}</h2>
+        <p>Merci de votre confiance.</p>
+    `,
         };
+
 
         try {
             await transporter.sendMail(mailOptions);
@@ -119,6 +125,7 @@ router.post('/register', async (req, res) => {
         res.status(500).json({ message: "Erreur serveur." });
     }
 });
+
 router.post('/formulaire1', async(req, res) => {
     try {
         console.log("📩 Mise à jour du formulaire1 - Données reçues :", req.body);
@@ -297,7 +304,7 @@ router.post('/reset-password', async(req, res) => {
 });
 
 
-router.post('/login', async (req, res) => {
+router.post('/login', async(req, res) => {
     try {
         console.log("📩 Connexion - Données reçues :", req.body);
 
@@ -343,18 +350,21 @@ router.post('/login', async (req, res) => {
                 if (mechanic) {
                     tokenPayload.businessAddress = mechanic.businessAddress;
                     tokenPayload.phonePro = mechanic.phonePro;
+                    tokenPayload.profilePhoto = mechanic.profilePhoto;
                 }
             } else if (role === "بائع قطع الغيار") {
                 const vendor = await Vendor.findOne({ userId: user._id });
                 if (vendor) {
                     tokenPayload.businessAddress = vendor.businessAddress;
                     tokenPayload.phonePro = vendor.phonePro;
+                    tokenPayload.profilePhoto = vendor.profilePhoto;
                 }
             } else if (role === "عامل سحب السيارات") {
                 const towing = await Towing.findOne({ userId: user._id });
                 if (towing) {
                     tokenPayload.businessAddress = towing.businessAddress;
                     tokenPayload.phonePro = towing.phonePro;
+                    tokenPayload.profilePhoto = towing.profilePhoto;
                 }
             }
 
@@ -388,14 +398,17 @@ router.post('/login', async (req, res) => {
     }
 });
 
-
-// 🔹 Route pour supprimer un utilisateur avec confirmation du mot de passe
+// 🔹 Supprimer compte après saisie du mot de passe 2 fois
 router.delete('/delete-account', async(req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password1, password2 } = req.body;
 
-        if (!email || !password) {
-            return res.status(400).json({ message: "Email et mot de passe requis." });
+        if (!email || !password1 || !password2) {
+            return res.status(400).json({ message: "Veuillez saisir les deux mots de passe." });
+        }
+
+        if (password1 !== password2) {
+            return res.status(400).json({ message: "Les mots de passe ne correspondent pas." });
         }
 
         const user = await User.findOne({ email });
@@ -403,20 +416,21 @@ router.delete('/delete-account', async(req, res) => {
             return res.status(404).json({ message: "Utilisateur non trouvé." });
         }
 
-        const isMatch = await bcrypt.compare(password, user.password);
+        const isMatch = await bcrypt.compare(password1, user.password);
         if (!isMatch) {
             return res.status(400).json({ message: "Mot de passe incorrect." });
         }
 
+        // Supprimer l'utilisateur et ses rôles associés
         await Mechanic.deleteOne({ userId: user._id });
         await Towing.deleteOne({ userId: user._id });
         await Vendor.deleteOne({ userId: user._id });
         await User.deleteOne({ _id: user._id });
 
-        res.json({ message: "Compte supprimé avec succès." });
+        res.json({ message: "🗑️ Compte supprimé avec succès." });
 
     } catch (error) {
-        console.error("❌ Erreur lors de la suppression du compte :", error);
+        console.error("❌ Erreur suppression compte :", error);
         res.status(500).json({ message: "Erreur serveur." });
     }
 });
@@ -426,7 +440,7 @@ const uploadFields = upload.fields([
     { name: 'carteidentite', maxCount: 1 }
 ]);
 
-router.post('/upgrade', uploadFields, async (req, res) => {
+router.post('/upgrade', uploadFields, async(req, res) => {
     console.log("📩 Body reçu :", req.body);
     console.log("📂 Fichiers reçus :", req.files);
 
